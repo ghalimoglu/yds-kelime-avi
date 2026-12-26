@@ -49,6 +49,10 @@ const ok = m => { ok.n = (ok.n || 0) + 1; console.log('✓', m); };
   assert.deepStrictEqual([w.bad, w.old, w.all === w.u], [[], false, true]); assert(w.all >= 1500); ok(w.all + ' kelime, ek kelimelerin seçenekleri sağlam');
   const L = await S(() => Object.keys(LESSONS).map(i => { lessonScreen(i); return [i, document.documentElement.scrollWidth - innerWidth, LESSONS[i].sections.length]; })); assert.deepStrictEqual(L.filter(x => x[1] > 0), []); ok('derinleştirilmiş 31 ders taşmadan açılıyor');
   await S(() => { S = normalize(JSON.parse(JSON.stringify(Object.assign({}, S, { goal: { date: 'x' }, doneEx: [1], custom: [{ en: 'increase', tr: 'x' }] })))); home(); }); assert(await S(() => S.goal === null && !S.custom.length)); ok('hasarlı takvim kaydı açılışı bozmuyor');
+  // Konfeti: ekran yüksekliği animasyon sırasında kısalsa da iz bırakmaz
+  await p.setViewportSize({ width: 390, height: 844 }); await S(() => confetti()); await p.waitForTimeout(150); await p.setViewportSize({ width: 390, height: 760 });
+  const inked = () => S(() => { const c = $('#confetti'); if (!c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+  const ink = await inked(); assert(ink > 0 && ink < 140 * 11 * 6 * 9 * 1.2, 'iz ' + ink); await p.waitForFunction(() => getComputedStyle($('#confetti')).display === 'none', null, { timeout: 15000 }); assert.equal(await inked(), 0); ok('konfeti bitince tamamen siliniyor');
   // Sürüm güncellemesi: sayfa yeni sürüme tek seferde geçer
   await p.goto(url); await S(() => navigator.serviceWorker.ready.then(() => 1)); await p.waitForFunction(() => navigator.serviceWorker.controller);
   const xp = await S(() => S.xp); patch = (f, b) => f === '/sw.js' ? b.toString().replace(/yds-avi-\w+/, 'yds-avi-test2') : f === '/app.js' ? b + '\nwindow.VTEST = 2;' : b;

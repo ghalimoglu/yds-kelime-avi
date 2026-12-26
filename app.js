@@ -294,23 +294,26 @@ function say(text, rate, onend) {
 }
 
 // ---------- Konfeti ----------
+let confRun = 0;
 function confetti() {
+  const run = ++confRun, W = innerWidth, H = innerHeight; // iPhone'da yükseklik animasyon sürerken değişebilir
   const c = $('#confetti'), x = c.getContext('2d');
-  c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+  c.width = W * devicePixelRatio; c.height = H * devicePixelRatio; c.style.display = 'block';
   x.scale(devicePixelRatio, devicePixelRatio);
   const cols = ['#ffb020', '#ff6fd8', '#2fd18a', '#6aa9ff', '#a66bff', '#fff'];
   const ps = Array.from({ length: 140 }, () => ({
-    x: innerWidth / 2, y: innerHeight * 0.35, vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 4,
+    x: W / 2, y: H * 0.35, vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 4,
     s: Math.random() * 7 + 4, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: cols[Math.random() * cols.length | 0],
   }));
   let f = 0;
   (function tick() {
-    x.clearRect(0, 0, innerWidth, innerHeight);
+    if (run !== confRun) return; // yenisi başladı
+    x.clearRect(0, 0, W, H);
     ps.forEach(p => {
       p.vy += 0.35; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
       x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore();
     });
-    if (++f < 180) requestAnimationFrame(tick); else x.clearRect(0, 0, innerWidth, innerHeight);
+    if (++f < 180) requestAnimationFrame(tick); else { c.width = c.height = 0; c.style.display = 'none'; }
   })();
 }
 
