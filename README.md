@@ -1,32 +1,37 @@
-# YDS Kelime Avı 🎯
+# YDS Kelime Avı
 
-Her akşam ~10 dakikada YDS'de en sık çıkan kelimeleri oyunla ezberlemek için küçük bir web uygulaması.
-Kurulum gerektirmez, internet olmadan da çalışır, iPhone'da ana ekrana simge olarak eklenir.
+YDS'den 85+ hedefleyen, telefonda çalışan kişisel çalışma uygulaması. Kurulum, hesap ya da ücretli servis yok; ilerleme cihazda (`localStorage`) durur, internet olmadan da açılır.
 
-## İçerik
-- **575 kelime**, 6 grup: Fiiller, İsimler, Sıfatlar, Zarflar, Bağlaçlar/geçiş ifadeleri, Phrasal verb'ler
-- Her grup **Kolay / Orta / Zor** olarak ayrılmış
-- Her kelimede: Türkçe anlam, eş anlamlılar, YDS tarzı örnek cümle, hafıza ipucu
+**Adres:** https://ghalimoglu.github.io/yds-kelime-avi/ → Safari → Paylaş → Ana Ekrana Ekle
 
-## Oyunlar
-| Mod | Ne yapıyorsun |
+## Bölümler
+- **Günlük Antrenman:** tekrar + yeni kelime/konu + zayıf alanlara göre mini test. Süre ve kelime sayısı ayarlanır, yarım kalırsa sürer.
+- **Kelime Avı:** kart, eşleştirme, cümleye sürükleme, hız turu.
+- **Gramer / YDS Soru Tipleri:** Türkçe anlatım, örnekler, açıklamalı beş seçenekli sorular.
+- **Dil Laboratuvarı:** dinleme, dikte, çeviri, telaffuz, shadowing, yazma, akademik okuma.
+- **Denemeler:** 10, 20 ve 80 soru (180 dk), konu denemesi.
+- **İlerlemem:** konu ve tip başarısı, süre, hafta, en zayıf üç alan.
+
+Sorular özgündür; ÖSYM sorusu değildir.
+
+## Dosyalar
+| Dosya | İş |
 |---|---|
-| 🃏 Kartlar | Kelimeyle tanış, kartı çevir, ipucunu oku, telaffuzu dinle |
-| 🔀 Eşleştir | İngilizce kelimeyi sürükleyip Türkçe anlamına bırak |
-| 🧲 Cümleye Sürükle | YDS'deki gibi: doğru kelimeyi cümledeki boşluğa sürükle |
-| ⏱️ Hız Turu | 60 saniyede kaç doğru? |
+| `words.js`, `data/words-tr.js` | Kelimeler, örnek cümle çevirileri |
+| `data/*.js` | Dersler, sorular, metinler, laboratuvar içeriği (biçim: `data/SEMA.md`) |
+| `logic.js` | Tekrar aralıkları, istatistik, çeviri/yazma değerlendirmesi (ekrandan bağımsız) |
+| `app.js` | Kayıt, kelime oyunları |
+| `bank.js` | Soru bankası, soru ekranı, oturum motoru |
+| `train.js`, `exam.js`, `lab.js`, `main.js` | Antrenman, denemeler, laboratuvar, ana sayfa |
+| `fizik-yarisma/` | Bu uygulamadan bağımsız ders sayfaları |
 
-**Günlük görev** bunların hepsini sırayla oynatır: yeni kelimeler + tekrar zamanı gelenler.
-Aralıklı tekrar (1-2-4-7-15-30 gün) kullanır; doğru bildiğin kelime daha seyrek, yanlış yaptığın daha sık gelir.
-XP, rütbe, combo ve günlük seri (🔥) var. İlerleme telefonda saklanır.
-
-## iPhone'a ekleme
-1. Klasörü herhangi bir statik sunucuda yayınla (ör. GitHub Pages)
-2. Safari'de adresi aç → Paylaş → **Ana Ekrana Ekle**
-3. Artık simgesinden tam ekran uygulama gibi açılır, internet olmadan da çalışır
-
-## Kelime eklemek
-`words.js` dosyasına aynı biçimde satır ekle:
+## Test
 ```
-kelime|türkçe anlam|kategori(v/n/a/r/c/p)|seviye(1-3)|Örnek ___ cümle.|eş, anlamlılar|ipucu
+node tools/validate.js     # içerik: cevap anahtarı, seçenek, açıklama, çelişki
+node tools/test-logic.js   # tekrar, puan, çeviri kuralları
+node tools/e2e.js          # tarayıcıda uçtan uca (Playwright)
 ```
+Dosya değişince `sw.js` içindeki `CACHE` sürümünü artır.
+
+## Kayıt
+Anahtar `yds_avi_v1`. İlk sürümün kaydı yeni alanlarla genişletilir; ham kopyası `yds_avi_v1_yedek_v1` altında kalır.

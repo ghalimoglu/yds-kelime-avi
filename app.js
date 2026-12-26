@@ -25,33 +25,106 @@ const BY_ID = Object.fromEntries(WORDS.map(w => [w.id, w]));
 
 // ---------- Kayıt (localStorage) ----------
 const KEY = 'yds_avi_v1';
-const INTERVALS = [0, 1, 2, 4, 7, 15, 30]; // kutuya göre kaç gün sonra tekrar
+const INTERVALS = Logic.BASE; // 1-3-7-14-30 gün (performansa göre uyarlanır)
+const VERSION = 2;
 const today = () => {
   const d = new Date();
   return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
 };
-let S = load();
-function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.words) return Object.assign(defaults(), s);
-  } catch (e) {}
-  return defaults();
-}
 function defaults() {
-  return { words: {}, xp: 0, streak: 0, lastDay: null, best: 0, newPerDay: 6, sound: true, totalSessions: 0 };
+  return {
+    words: {}, xp: 0, streak: 0, lastDay: null, best: 0, newPerDay: 6, sound: true, totalSessions: 0,
+    // --- sürüm 2 ---
+    v: VERSION,
+    items: {},     // soru kimliği → tekrar kaydı
+    topics: {},    // konu → istatistik
+    types: {},     // soru tipi → istatistik
+    log: {},       // gün → {n,c,ms,words}
+    saved: [],     // kaydedilen sorular
+    reported: {},  // hatalı bildirilen sorular (artık sorulmaz)
+    custom: [],    // kullanıcının eklediği kelimeler {en,tr,ctx}
+    lessons: {},   // ders → {pos,last}
+    resume: null,  // yarım kalan antrenman/test
+    exam: null,    // yarım kalan deneme
+    exams: [],     // deneme geçmişi
+    focus: null,   // deneme sonrası plan {topics:[],until}
+    turn: 0,       // yeni kelime / konu sırası
+    labTurn: 0,
+    newDay: null,  // {d,n}: bugün tanışılan yeni kelime sayısı
+    set: {},
+  };
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const SET0 = { minutes: 10, learn: 'alt', lab: false, rate: 0.9, srOK: false };
+let loadProblem = false;
+let noSave = false; // yedeklenemeyen bozuk kaydın üstüne yazma
+// Eski (v1) kayıt aynı anahtarda yaşamaya devam eder; geçişten önce ham hali yedeklenir.
+function normalize(s) {
+  const d = defaults(), out = Object.assign({}, d, s);
+  for (const k of ['items', 'topics', 'types', 'log', 'reported', 'lessons', 'set', 'words'])
+    if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
+  for (const k of ['saved', 'custom', 'exams']) if (!Array.isArray(out[k])) out[k] = [];
+  // Hasarlı alanlar uygulamayı açılamaz hale getirmesin
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  for (const k of ['items', 'topics', 'types', 'log', 'lessons', 'words'])
+    for (const i of Object.keys(out[k])) if (!obj(out[k][i])) delete out[k][i];
+  out.saved = out.saved.filter(x => typeof x === 'string');
+  out.custom = out.custom.filter(c => obj(c) && typeof c.en === 'string' && c.en);
+  out.exams = out.exams.filter(e => obj(e) && e.n > 0);
+  const rs = out.resume, ex = out.exam;
+  if (!obj(rs) || !Array.isArray(rs.steps) || !rs.steps.every(obj) || !Array.isArray(rs.res) || !Number.isInteger(rs.i)) out.resume = null;
+  if (!obj(ex) || !Array.isArray(ex.refs) || !ex.refs.length || !ex.refs.every(x => typeof x === 'string') || !obj(ex.ans) || !obj(ex.flag) || !obj(ex.t) || !Number.isInteger(ex.i)) out.exam = null;
+  if (!obj(out.focus) || !Array.isArray(out.focus.topics)) out.focus = null;
+  for (const k of ['xp', 'streak', 'best', 'newPerDay', 'totalSessions', 'turn', 'labTurn']) if (!Number.isFinite(out[k])) out[k] = d[k];
+  out.set = Object.assign({}, SET0, out.set);
+  if (!(out.set.minutes > 0)) out.set.minutes = SET0.minutes;
+  out.v = VERSION;
+  return out;
+}
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { return normalize({}); }
+  if (!raw) return normalize({});
+  try {
+    const s = JSON.parse(raw);
+    if (!s || typeof s.words !== 'object') throw new Error('biçim');
+    if (!s.v) { try { localStorage.setItem(KEY + '_yedek_v1', raw); } catch (_) {} } // depolama doluysa bile kaydı kaybetme
+    return normalize(s);
+  } catch (e) {
+    // Bozuk kaydın üstüne yazma: önce kenara koy
+    try { localStorage.setItem(KEY + '_bozuk', raw); } catch (_) { noSave = true; }
+    loadProblem = true;
+    return normalize({});
+  }
+}
+let S = load();
+let saveWarned = false;
+function save() {
+  if (noSave) return;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(() => toast('⚠️ İlerleme kaydedilemiyor: tarayıcı depolaması kapalı ya da dolu'), 500); } }
+}
 const ws = id => S.words[id] || (S.words[id] = { b: 0, due: 0, c: 0, w: 0, seen: false });
+function logDay(ok, ms, kind) {
+  const d = S.log[today()] || (S.log[today()] = { n: 0, c: 0, ms: 0, words: 0 });
+  d.ms += Math.min(ms || 0, 180000);
+  if (kind === 'word') d.words++; else if (kind === 'lab') d.lab = (d.lab || 0) + 1; else { d.n++; if (ok) d.c++; }
+  const old = today() - 180;
+  Object.keys(S.log).forEach(k => { if (+k < old) delete S.log[k]; });
+}
 
-function grade(id, ok) {
+// Yeni kelimeyle tanışma: ilk tekrar aynı gün değil, ertesi gün
+function introduce(id, known) {
+  const s = ws(id), t = today();
+  if (!s.seen) S.newDay = S.newDay && S.newDay.d === t ? { d: t, n: S.newDay.n + 1 } : { d: t, n: 1 };
+  const old = s.seen; s.seen = true; s.lt = t;
+  s.b = old && !known ? 1 : Math.max(s.b, known ? 2 : 1); s.due = t + INTERVALS[s.b];
+}
+const newLeft = () => Math.max(0, S.newPerDay - (S.newDay && S.newDay.d === today() ? S.newDay.n : 0));
+function grade(id, ok, ms) {
   const s = ws(id);
   s.seen = true;
-  // Aynı gün içinde kutu en fazla bir kez yükselir (gerçek kalıcı ezber için)
-  if (ok) { s.c++; if (s.lt !== today()) s.b = Math.min(s.b + 1, INTERVALS.length - 1); }
-  else { s.w++; s.b = 1; }
-  s.lt = today();
-  s.due = today() + INTERVALS[s.b];
+  Logic.srs(s, ok, today(), ms || 0);
+  logDay(ok, ms || 0, 'word');
   save();
 }
 const isMastered = id => (S.words[id] && S.words[id].b >= 4);
@@ -77,11 +150,61 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1600);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), Math.max(1600, msg.length * 60));
 }
 
+// Eş anlamlı olmasa da birbirinin örnek cümlesine uyan çiftler
+const CLASH = new Set((
+  'unless|until,because|while,once|provided that,since|once,in spite of|regardless of,in terms of|regardless of,apart from|instead of,' +
+  'inadvertently|deliberately,currently|temporarily,frequently|rarely,slightly|rapidly,obviously|slightly,widely|frequently,gradually|considerably,' +
+  'primarily|entirely,entirely|largely,look for|take up,take up|give up,bring up|look after,put up with|deal with,set up|take over,bring about|call for,' +
+  'rule out|play down,shed light on|look into,step down|give in,take into account|look into,opt for|look into,draw on|shed light on,involve|require,' +
+  'determine|affect,improve|increase,claim|suggest,claim|indicate,warn|suggest,contradict|confirm,diagnose|detect,eliminate|tackle,abolish|uphold,' +
+  'uphold|alter,research|evidence,issue|challenge,significant|major,sudden|major,setback|drawback,beneficial|essential,beneficial|necessary,' +
+  'suitable|harmful,suitable|available,major|common,major|complex,major|typical,major|enormous,major|considerable,sudden|significant,sudden|considerable,' +
+  'initial|current,potential|major,significant|enormous,significant|various,necessary|appropriate,necessary|convenient,necessary|suitable,accurate|current,' +
+  'convenient|beneficial,convenient|efficient,chronic|severe,chronic|intense,abundant|diverse,abundant|numerous,abundant|vast,distinct|profound,' +
+  'distinct|remarkable,distinct|notable,dominant|stable,eager|reluctant,excessive|widespread,moderate|intense,mutual|profound,negligible|severe,' +
+  'negligible|temporary,negligible|moderate,negligible|widespread,negligible|controversial,prevalent|severe,profound|severe,profound|temporary,' +
+  'profound|notable,profound|remarkable,profound|negligible,rational|sustainable,rational|temporary,relevant|reliable,relevant|precise,reliable|sufficient,' +
+  'reliable|precise,reliable|comprehensive,rigid|explicit,rigid|precise,severe|widespread,stable|severe,sustainable|reliable,sustainable|diverse,' +
+  'sustainable|abundant,vast|diverse,widespread|profound,intense|severe,controversial|crucial,immense|excessive,immense|sufficient,adverse|substantial,' +
+  'adverse|subtle,adverse|persistent,ambiguous|intricate,fierce|tremendous,fierce|unprecedented,imminent|inevitable,impartial|prudent,impartial|meticulous,' +
+  'implicit|subtle,indigenous|obscure,intrinsic|tremendous,lucrative|viable,obscure|subtle,obscure|implicit,obscure|elusive,obsolete|scarce,' +
+  'prudent|feasible,redundant|ambiguous,redundant|obscure,resilient|persistent,resilient|spontaneous,robust|viable,stringent|arbitrary,' +
+  'substantial|unprecedented,substantial|tremendous,subtle|substantial,unprecedented|tremendous,viable|plausible,volatile|robust,volatile|resilient,' +
+  'feasible|plausible,advantage|feature,advantage|aspect,aspect|benefit,aspect|purpose,benefit|feature,expert|survey,expert|source,feature|quality,' +
+  'purpose|challenge,environment|population,component|indicator,component|requirement,criterion|priority,criterion|requirement,efficiency|capacity,' +
+  'efficiency|revenue,framework|requirement,objective|priority,objective|requirement,objective|strategy,obstacle|threat,phenomenon|threat,' +
+  'recession|decline,reluctance|tendency,requirement|priority,strategy|framework,welfare|diversity,adversity|hostility,adversity|catastrophe,' +
+  'adversity|famine,adversity|turmoil,anomaly|discrepancy,anomaly|surge,aptitude|propensity,catastrophe|hazard,contamination|scarcity,' +
+  'discrepancy|disparity,disparity|hostility,drawback|pitfall,drawback|constraint,famine|epidemic,famine|drought,famine|catastrophe,famine|outbreak,' +
+  'hindrance|hazard,hindrance|setback,notion|consensus,setback|catastrophe,stimulus|hindrance,stimulus|setback,carry out|take part in,carry out|focus on,' +
+  'consist of|depend on,consist of|look for,consist of|look after,run out of|depend on,turn down|take up,turn down|give up,deal with|get rid of,' +
+  'deal with|figure out,deal with|wipe out,figure out|point out,keep up with|rely on,keep up with|deal with,lay off|get rid of,take over|get rid of,' +
+  'take over|deal with,cut down on|get rid of,back up|put forward,cope with|do away with,do away with|put off,iron out|play down,opt for|put off,' +
+  'put forward|draw on,put forward|look into,give rise to|stem from,eventually|nearly,eventually|recently,mostly|obviously,obviously|suddenly,' +
+  'rarely|mostly,recently|nearly,slightly|suddenly,suddenly|frequently,suddenly|rarely,suddenly|eventually,widely|mostly,approximately|currently,' +
+  'approximately|merely,considerably|consistently,currently|presumably,currently|entirely,entirely|ultimately,entirely|presumably,gradually|consistently,' +
+  'largely|presumably,merely|presumably,merely|ultimately,merely|initially,presumably|primarily,subsequently|ultimately,subsequently|temporarily,' +
+  'temporarily|presumably,temporarily|entirely,ultimately|presumably,adversely|profoundly,arbitrarily|deliberately,invariably|seemingly,readily|scarcely,' +
+  'readily|invariably,virtually|seemingly,achieve|identify,claim|admit,claim|predict,consider|identify,contain|provide,develop|obtain,develop|provide,' +
+  'develop|identify,encourage|require,encourage|persuade,identify|establish,improve|affect,increase|affect,increase|reduce,lack|obtain,maintain|achieve,' +
+  'measure|affect,measure|increase,measure|reduce,observe|affect,observe|predict,predict|determine,prevent|reduce,reduce|measure,replace|affect,warn|claim,' +
+  'warn|indicate,accelerate|inhibit,accelerate|trigger,accelerate|facilitate,accelerate|stimulate,adopt|assess,adopt|evaluate,adopt|promote,' +
+  'assess|facilitate,assess|enhance,assess|accelerate,cease|expand,cease|suspend,confirm|justify,contradict|justify,detect|eliminate,emphasize|reveal,' +
+  'encounter|overcome,enhance|transform,enhance|facilitate,estimate|anticipate,estimate|emphasize,estimate|confirm,estimate|deny,evaluate|enhance,' +
+  'exploit|seek,facilitate|promote,imply|confirm,inhibit|stimulate,inhibit|promote,inhibit|facilitate,interpret|anticipate,interpret|evaluate,' +
+  'interpret|assess,possess|exhibit,prohibit|restrict,pursue|abandon,restore|reinforce,restore|strengthen,reveal|estimate,reveal|conceal,stimulate|sustain,' +
+  'sustain|accelerate,abolish|endorse,abolish|embrace,aggravate|prolong,alleviate|diminish,bolster|foster,circumvent|manipulate,circumvent|undermine,' +
+  'curb|mitigate,curb|offset,deplete|diminish,deplete|jeopardize,deteriorate|fluctuate,dwindle|fluctuate,exacerbate|prolong,exacerbate|provoke,' +
+  'exacerbate|induce,impede|prolong,induce|prolong,jeopardize|undermine,mitigate|offset,offset|exacerbate,refute|bolster,refute|undermine,' +
+  'refute|scrutinize,thrive|deteriorate,thrive|dwindle,undermine|erode,undertake|endorse,although|while,nevertheless|on the other hand,' +
+  'nonetheless|on the other hand'
+).split(','));
 // İki kelime aynı boşluğa uyabilir mi? (çeldirici seçerken kaçınılır)
 function related(a, b) {
+  if (CLASH.has(a.en + '|' + b.en) || CLASH.has(b.en + '|' + a.en)) return true;
   if (a.grp && a.grp === b.grp) return true;
   const low = x => x.toLowerCase();
   if (a.syn.map(low).includes(low(b.en)) || b.syn.map(low).includes(low(a.en))) return true;
@@ -108,9 +231,10 @@ function splitEx(w, answer) {
   }
   return [pre, post];
 }
+const startsSentence = pre => /(^|[.!?])\s*$/.test(pre);
 function fillWord(w, word) {
   const [pre, post] = splitEx(w, word);
-  return [pre, pre.trim() === '' ? cap(word) : word, post];
+  return [pre, startsSentence(pre) ? cap(word) : word, post];
 }
 function exampleHTML(w) {
   const [pre, ans, post] = fillWord(w, w.en);
@@ -142,17 +266,19 @@ function beep(type) {
 let enVoice = null;
 function pickVoice() {
   const vs = speechSynthesis.getVoices();
-  enVoice = vs.find(v => /en[-_]US/i.test(v.lang) && /Samantha|Alex|Google/i.test(v.name)) ||
+  enVoice = vs.find(v => S.set.voice && v.name === S.set.voice) || vs.find(v => /en[-_]US/i.test(v.lang) && /Samantha|Alex|Google/i.test(v.name)) ||
     vs.find(v => /en[-_](US|GB)/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(text) {
-  if (!('speechSynthesis' in window)) return;
+function say(text, rate, onend) {
+  if (!('speechSynthesis' in window)) return false;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US'; u.rate = 0.9;
+  u.lang = 'en-US'; u.rate = rate || S.set.rate || 0.9;
+  if (onend) { u.onend = () => onend(); u.onerror = e => onend(e.error || 'error'); }
   if (enVoice) u.voice = enVoice;
   speechSynthesis.speak(u);
+  return true;
 }
 
 // ---------- Konfeti ----------
@@ -217,10 +343,10 @@ function draggable(el, opts) {
 // =========================================================
 // EKRANLAR
 // =========================================================
-function render(html) { app.innerHTML = '<div class="fade">' + html + '</div>'; window.scrollTo(0, 0); }
+function render(html) { document.body.classList.remove('hasnav'); app.innerHTML = '<div class="fade">' + html + '</div>'; window.scrollTo(0, 0); }
 
 // ---------- Ana sayfa ----------
-function dailyPlan() {
+function dailyPlan(quota = newLeft()) {
   const t = today();
   const due = WORDS.filter(w => S.words[w.id] && S.words[w.id].seen && S.words[w.id].due <= t)
     .sort((a, b) => S.words[a.id].due - S.words[b.id].due).slice(0, 10);
@@ -233,16 +359,16 @@ function dailyPlan() {
     pool.forEach(w => (byCat[w.cat] = byCat[w.cat] || []).push(w));
     const cats = Object.keys(byCat);
     let k = 0;
-    while (fresh.length < S.newPerDay && cats.some(c => byCat[c].length)) {
+    while (fresh.length < quota && cats.some(c => byCat[c].length)) {
       const c = cats[k++ % cats.length];
       if (byCat[c].length) fresh.push(byCat[c].shift());
     }
-    if (fresh.length >= S.newPerDay) break;
+    if (fresh.length >= quota) break;
   }
   return { due, fresh };
 }
 
-function home() {
+function wordHome() {
   const r = rank();
   const pct = r.to ? Math.round((S.xp - r.from) / (r.to - r.from) * 100) : 100;
   const doneToday = S.lastDay === today();
@@ -261,18 +387,19 @@ function home() {
   }).join('');
 
   render(`
+    <div class="gamehead"><button class="close" id="back" aria-label="Geri">‹</button><h2 class="grow">Kelime Avı</h2></div>
     <div class="topbar">
       <div class="pill">🔥 ${streakAlive ? S.streak : 0} <span class="small mute">gün</span></div>
       <div class="pill">💎 ${S.xp} XP</div>
-      <button class="iconbtn" id="settings">⚙️</button>
+      <button class="iconbtn" id="settings" aria-label="Ayarlar">⚙️</button>
     </div>
 
     <div class="card hero">
       <div class="badge" style="background:#ffffff26">${r.em} ${r.name}</div>
-      <h2>${doneToday ? 'Bugünkü görev tamam! 🎉' : 'Bugünün görevi'}</h2>
+      <h2>Kelime görevi</h2>
       <p>${doneToday
-        ? 'Yarın yeni kelimeler seni bekliyor. İstersen serbest oyunla devam et.'
-        : `${fresh.length} yeni kelime · ${due.length} tekrar · ~10 dakika`}</p>
+        ? 'Bugünkü çalışman tamam. İstersen kelimelerle devam et.'
+        : `${fresh.length} yeni kelime · ${due.length} tekrar · oyunlarla`}</p>
       <button class="big" id="daily">${doneToday ? 'Bir tur daha oyna' : 'Başla ▶'}</button>
       <div class="row" style="margin-top:14px;gap:8px">
         <div class="progress grow" style="background:#0003"><i style="width:${pct}%;background:#fff"></i></div>
@@ -290,14 +417,19 @@ function home() {
     <div class="card">
       <div class="row between" style="margin-bottom:6px">
         <h3>İlerleme</h3>
-        <button class="small" id="list" style="color:var(--accent);font-weight:800">Kelime listesi ›</button>
+        <button class="small" id="list" style="min-height:44px;padding:0 6px;color:var(--accent);font-weight:800">Kelime listesi ›</button>
       </div>
       <div class="small mute" style="margin-bottom:6px">${seen} kelime görüldü · ${mastered} kelime ezberlendi / ${WORDS.length}</div>
       ${catRows}
     </div>
+    <div class="card"><h3 style="margin-bottom:8px">Kelime bilgisi konuları</h3>${lessonLinks('vocab')}</div>
+    ${S.custom.length ? `<div class="card"><h3 style="margin-bottom:8px">Benim eklediklerim (${S.custom.length})</h3>${customList()}</div>` : ''}
   `);
+  bindCustom(wordHome);
+  $('#back').onclick = home;
   $('#daily').onclick = () => startDaily();
   $('#settings').onclick = settings;
+  bindLessonLinks();
   $('#list').onclick = () => wordList('all');
   app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => freeSetup(b.dataset.mode));
 }
@@ -354,7 +486,7 @@ function quit() {
 }
 function head(progress) {
   return `<div class="gamehead">
-    <button class="close" id="quit">✕</button>
+    <button class="close" id="quit" aria-label="Çık">✕</button>
     <div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>
     <div class="combo">${SES.combo >= 2 ? '🔥' + SES.combo : ''}</div>
   </div>`;
@@ -395,7 +527,7 @@ function startDaily() {
   const seenPool = WORDS.filter(w => S.words[w.id] && S.words[w.id].seen);
   steps.push(() => speedStep(seenPool.length >= 8 ? seenPool : [...seenPool, ...pool]));
   newSession(steps, 'Günlük görev');
-  SES.daily = true;
+  SES.daily = true; SES.day = today();
 }
 
 // ---------- Serbest oyun seçimi ----------
@@ -405,7 +537,7 @@ function freeSetup(mode) {
   const draw = () => {
     const pool = WORDS.filter(w => FREE.cats.has(w.cat) && FREE.lvls.has(w.lvl));
     render(`
-      <div class="gamehead"><button class="close" id="back">‹</button><h2 class="grow">${names[mode]}</h2></div>
+      <div class="gamehead"><button class="close" id="back" aria-label="Geri">‹</button><h2 class="grow">${names[mode]}</h2></div>
       <div class="label">Kategori</div>
       <div class="seg" id="cats">${Object.entries(CATS).map(([k, c]) =>
         `<button data-c="${k}" class="${FREE.cats.has(k) ? 'on' : ''}">${c.em} ${c.name}</button>`).join('')}</div>
@@ -415,7 +547,7 @@ function freeSetup(mode) {
       <p class="mute">${pool.length} kelime seçili. Zor kelimeler ve hata yaptıkların öne çıkar.</p>
       <button class="big" id="go" ${pool.length < 4 ? 'disabled' : ''}>Oyna ▶</button>
     `);
-    $('#back').onclick = home;
+    $('#back').onclick = wordHome;
     app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const k = b.dataset.c; FREE.cats.has(k) ? FREE.cats.delete(k) : FREE.cats.add(k); draw();
     });
@@ -451,7 +583,7 @@ function learnStep(list, i) {
       </div>
       <div class="face back">
         <div class="row between"><span class="badge" style="color:${c.color}">${c.em} ${c.name}</span>
-          <button class="speak" id="sp2" style="margin:0">🔊</button></div>
+          <button class="speak" id="sp2" aria-label="Cümleyi dinle" style="margin:0">🔊</button></div>
         <div class="word" style="font-size:32px;margin-top:14px">${esc(w.en)}</div>
         <div class="tr">${esc(w.tr)}</div>
         ${w.syn.length ? `<div class="syn">≈ ${esc(w.syn.join(', '))}</div>` : ''}
@@ -469,8 +601,8 @@ function learnStep(list, i) {
     say(w.en);
     $('#btns').innerHTML = `<div class="grid2"><button class="big ghost" id="new">🆕 Yeni öğrendim</button>
       <button class="big okb" id="knew">✅ Biliyordum</button></div>`;
-    $('#new').onclick = () => { const s = ws(w.id); s.seen = true; s.b = Math.max(s.b, 1); s.due = today(); save(); addXP(3); learnStep(list, i + 1); };
-    $('#knew').onclick = () => { const s = ws(w.id); s.seen = true; s.b = Math.max(s.b, 2); s.due = today() + INTERVALS[2]; save(); addXP(5); learnStep(list, i + 1); };
+    $('#new').onclick = () => { introduce(w.id, false); save(); addXP(3); learnStep(list, i + 1); };
+    $('#knew').onclick = () => { introduce(w.id, true); save(); addXP(5); learnStep(list, i + 1); };
   };
   flip.onclick = e => { if (!e.target.closest('.speak')) turn(); };
   $('#turn').onclick = turn;
@@ -527,7 +659,7 @@ function sentenceStep(list, i) {
   const w = list[i];
   const opts = shuffle([w, ...distractors(w, 3)]);
   const [pre, post] = splitEx(w, null);
-  const atStart = pre.trim() === '';
+  const atStart = startsSentence(pre);
   render(`
     ${head(i / list.length)}
     <div class="qtitle">${CATS[w.cat].em} Boşluğa hangisi gelir? <span class="badge lv${w.lvl}" style="margin-left:6px">${'★'.repeat(w.lvl)}</span></div>
@@ -557,8 +689,9 @@ function sentenceStep(list, i) {
       <h3>${ok ? ['Harika! 🎯', 'Süper! ✨', 'Tam isabet! 🔥', 'Aynen böyle! 💪'][Math.random() * 4 | 0] : 'Olmadı 😅'}</h3>
       <p>${ok ? '' : `Doğrusu: <b>${esc(w.en)}</b><br>`}<b>${esc(w.en)}</b> = ${esc(w.tr)}
       ${!ok ? `<br><span class="mute">(${esc(picked.en)} = ${esc(picked.tr)})</span>` : ''}
+      ${window.YDS_DATA.wordTr && window.YDS_DATA.wordTr[w.en] ? `<br><span style="opacity:.85">${esc(window.YDS_DATA.wordTr[w.en])}</span>` : ''}
       ${w.tip ? `<br><span style="opacity:.85">💡 ${esc(w.tip)}</span>` : ''}</p>
-      <div class="row"><button class="big ghost" id="spk" style="width:64px;flex:none">🔊</button>
+      <div class="row"><button class="big ghost" id="spk" aria-label="Cümleyi dinle" style="width:64px;flex:none">🔊</button>
       <button class="big ${ok ? 'okb' : 'badb'} grow" id="next">Devam</button></div>`;
     requestAnimationFrame(() => fb.classList.add('show'));
     if (!ok && list.filter(x => x === w).length < 2) list.push(w); // yanlışı tur sonunda bir kez daha sor
@@ -617,18 +750,21 @@ function speedStep(pool) {
   }, 1000);
 }
 
+// Günlük seriyi işler; bugün ilk kez tamamlandıysa true döner
+function markDay(start) { // start: çalışmanın başladığı gün
+  const t = today();
+  if (S.lastDay === t || S.lastDay === t + 1) return false;
+  S.streak = S.lastDay === t - 1 || (start === t - 1 && S.lastDay === t - 2) ? S.streak + 1 : 1;
+  S.lastDay = t;
+  return true;
+}
+
 // ---------- Sonuç ----------
 function finish() {
   const s = SES;
   let streakMsg = '';
   if (s.daily) {
-    const t = today();
-    if (S.lastDay !== t) {
-      S.streak = S.lastDay === t - 1 ? S.streak + 1 : 1;
-      S.lastDay = t;
-      streakMsg = `🔥 ${S.streak} günlük seri!`;
-      s.xp += 20; // günlük görev bonusu
-    }
+    if (markDay(s.day)) { streakMsg = `🔥 ${S.streak} günlük seri!`; s.xp += 20; }
     S.totalSessions++;
   }
   const before = rank();
@@ -666,7 +802,7 @@ function boxes(id) {
 function wordList(filter) {
   const list = WORDS.filter(w => filter === 'all' || w.cat === filter);
   render(`
-    <div class="gamehead"><button class="close" id="back">‹</button><h2 class="grow">Kelime Listesi</h2></div>
+    <div class="gamehead"><button class="close" id="back" aria-label="Geri">‹</button><h2 class="grow">Kelime Listesi</h2></div>
     <div class="seg"><button data-f="all" class="${filter === 'all' ? 'on' : ''}">Tümü</button>
       ${Object.entries(CATS).map(([k, c]) => `<button data-f="${k}" class="${filter === k ? 'on' : ''}">${c.em} ${c.name}</button>`).join('')}</div>
     ${[1, 2, 3].map(lv => {
@@ -679,41 +815,7 @@ function wordList(filter) {
     }).join('')}
     <p class="small mute center" style="margin-top:20px">Yeşil çubuklar ezber seviyesini gösterir. 4+ çubuk = ezberlendi. Dinlemek için kelimeye dokun.</p>
   `);
-  $('#back').onclick = home;
+  $('#back').onclick = wordHome;
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => wordList(b.dataset.f));
   app.querySelectorAll('[data-say]').forEach(b => b.onclick = () => say(b.dataset.say));
-}
-
-// ---------- Ayarlar ----------
-function settings() {
-  render(`
-    <div class="gamehead"><button class="close" id="back">‹</button><h2 class="grow">Ayarlar</h2></div>
-    <div class="card">
-      <div class="label">Günde kaç yeni kelime?</div>
-      <div class="seg" id="np">${[4, 6, 8, 10].map(n => `<button data-n="${n}" class="${S.newPerDay === n ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="label">Ses efektleri</div>
-      <div class="seg"><button id="snd" class="${S.sound ? 'on' : ''}">${S.sound ? '🔊 Açık' : '🔇 Kapalı'}</button></div>
-    </div>
-    <div class="card small mute">
-      <b style="color:var(--text)">Nasıl çalışır?</b><br>
-      Her kelime 0–6 arası bir "ezber kutusunda" durur. Doğru bildikçe kutu yükselir ve kelime daha seyrek karşına çıkar
-      (1, 2, 4, 7, 15, 30 gün). Yanlış yaparsan başa döner. Böylece her akşam ~10 dakikada hem yenileri öğrenir hem eskileri unutmazsın.
-      <br><br>Tüm ilerleme bu cihazda saklanır, internet gerekmez.
-      <br><br>En iyi hız turu skoru: <b style="color:var(--text)">${S.best || 0}</b> · Toplam günlük görev: <b style="color:var(--text)">${S.totalSessions}</b>
-    </div>
-    <button class="big badb" id="reset">İlerlemeyi sıfırla</button>
-  `);
-  $('#back').onclick = home;
-  app.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { S.newPerDay = +b.dataset.n; save(); settings(); });
-  $('#snd').onclick = () => { S.sound = !S.sound; save(); settings(); };
-  $('#reset').onclick = () => {
-    ask('Tüm ilerlemen, XP ve serin silinecek. Emin misin?', 'Sıfırla', true)
-      .then(ok => { if (ok) { S = defaults(); save(); home(); } });
-  };
-}
-
-// ---------- Başlat ----------
-home();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
 }

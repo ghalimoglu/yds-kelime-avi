@@ -79,7 +79,7 @@ discrepancy|tutarsızlık, farklılık|n|3|There is a clear ___ between the two 
 incentive|teşvik|n|3|Tax cuts provide a strong ___ for companies to invest.|motivation, encouragement|Seni bir şey yapmaya iten ödül/sebep.
 hazard|tehlike|n|3|Smoking is a major health ___.|danger, threat, risk|Sıfatı hazardous = tehlikeli (hazardous waste).
 breakthrough|çığır açan buluş|n|3|The discovery of penicillin was a major ___ in medicine.|advance|break + through: duvarı yarıp geçmek!
-setback|aksilik, gerileme|n|3|The injury was a serious ___ for the young athlete.|drawback|set back: geriye atmak → seni geri atan olay.
+setback|aksilik, gerileme|n|3|The injury was a serious ___ for the young athlete.|reversal, hitch|set back: geriye atmak → seni geri atan olay. Tuzak: drawback (dezavantaj) ile karıştırma!
 feasibility|uygulanabilirlik|n|3|Engineers are studying the ___ of building a bridge across the strait.|practicality|feasibility study = fizibilite çalışması.
 significant|önemli, kayda değer|a|1|The new law led to ___ changes in the education system.|considerable, important, substantial|sign (işaret) → işaret edilecek kadar önemli.
 essential|gerekli, temel|a|1|Water is ___ for all living things.|vital, crucial, indispensable|essence = öz. Özden gelen, olmazsa olmaz.
