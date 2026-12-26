@@ -12,7 +12,7 @@ const LK = {
   reading: ['Akademik Okuma', '📖', 'Kelimeye dokun, listene ekle'],
 };
 function labItems(k) {
-  if (k === 'reading') return Object.values(PASS).filter(p => p.type === 'reading');
+  if (k === 'reading') return Object.values(PASS).filter(p => p.type === 'reading' && (!p.exam || S.doneEx[p.exam]));
   if (k === 'en_tr' || k === 'tr_en') return (LAB.translation || []).filter(x => x.dir === k);
   if (k === 'pron') return WORDS.map(w => ({ id: 'pr:' + w.en, text: w.en, w, level: w.lvl }));
   return LAB[k] || [];

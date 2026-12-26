@@ -16,19 +16,35 @@ function examHome() {
   page('exam', `<h1>Denemeler</h1>
     ${e ? `<div class="card hero"><h2>Yarım kalan deneme</h2><p>${esc(e.title)} · ${Object.keys(e.ans).length}/${e.refs.length} cevaplandı · ${mmss(e.left)} kaldı</p><button class="big" id="cont">Devam et</button><button class="link" id="drop">Denemeyi sil</button></div>` : ''}
     <div class="card"><h3>85 hedefi</h3><p>Tam denemede her doğru <b>1,25 puan</b>, yanlış doğruyu götürmez. <b>85 puan = ${PASS_RIGHT} doğru.</b> Sınavda pay kalsın diye denemelerde <b>${GOAL} doğru</b> hedefle.</p></div>
+    ${FIXED.length ? `<div class="card"><h3>Tam YDS denemeleri</h3><p class="small mute">80 soru, 180 dakika. Soruları başka hiçbir yerde çıkmaz; denemede hepsini ilk kez görürsün. Çözünce günlük antrenmana katılırlar.</p><div class="list">${FIXED.map(x => { const d = S.exams.filter(e => e.ex === x.id).slice(-1)[0]; return `<button class="item" data-fx="${x.id}"><span class="em">${S.doneEx[x.id] ? '✅' : '🏁'}</span><span class="grow"><b>${esc(x.title)}</b><small>${d ? `${d.ok}/${d.n} doğru · ${dayStr(d.day)}` : S.doneEx[x.id] ? 'Çözüldü' : 'Çözülmedi'}</small></span><span class="mute">›</span></button>`; }).join('')}</div></div>` : ''}
+    <button class="item card" id="lvl"><span class="em">🧪</span><span class="grow"><b>Seviye testi</b><small>30 soru, 50 dakika</small></span><span class="mute">›</span></button>
     <button class="item card" data-ex="10"><span class="em">⚡</span><span class="grow"><b>10 soruluk karma</b><small>22 dakika</small></span><span class="mute">›</span></button>
     <button class="item card" data-ex="20"><span class="em">🎯</span><span class="grow"><b>20 soruluk karma</b><small>45 dakika</small></span><span class="mute">›</span></button>
-    <button class="item card" data-ex="80"><span class="em">🏁</span><span class="grow"><b>Tam YDS denemesi</b><small>80 soru, 180 dakika, sınav dağılımı</small></span><span class="mute">›</span></button>
+    <button class="item card" data-ex="80"><span class="em">🎲</span><span class="grow"><b>Karışık tam deneme</b><small>80 soru, 180 dakika · alıştırma sorularından</small></span><span class="mute">›</span></button>
     <div class="card"><h3>Konu denemesi</h3><select class="inp" id="tsel" aria-label="Konu">${topicOptions().map(([i, n]) => `<option value="${i}">${n}</option>`).join('')}</select><button class="big ghost" id="tgo">10 soruyla başla</button></div>
     <h3>Geçmiş</h3>${S.exams.length ? S.exams.slice().reverse().map((x, i) => `<button class="item card" data-h="${S.exams.length - 1 - i}"><span class="grow"><b>${esc(x.title)}</b><small>${dayStr(x.day)} · ${mmss(x.secs)}</small></span><b>${x.ok}/${x.n}</b></button>`).join('') : '<p class="mute">Henüz deneme çözmedin.</p>'}`);
   if (e) { $('#cont').onclick = () => { if (!cleanExam(S.exam)) { S.exam = null; save(); toast('Bu denemenin soruları güncellendi'); return examHome(); } EX = S.exam; exLast = Date.now(); examScreen(); }; $('#drop').onclick = () => ask('Yarım kalan deneme silinsin mi?', 'Sil', true).then(ok => { if (ok) { S.exam = null; save(); examHome(); } }); }
-  const go = (refs, mins, title, full) => {
-    const run = () => { EX = S.exam = { title, refs, full: !!full, ans: {}, flag: {}, t: {}, i: 0, left: mins * 60, total: mins * 60, seed: String(Math.random()).slice(2, 9) }; exLast = Date.now(); save(); examScreen(); };
-    if (S.exam) ask('Yarım kalan denemen silinecek. Yenisi başlasın mı?', 'Başlat').then(ok => ok && run()); else run();
-  };
+  $('#lvl').onclick = startLevel; app.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => startFixed(b.dataset.fx));
+  const go = (refs, mins, title, full) => startExam(refs, mins, title, { full: !!full });
   app.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { const n = +b.dataset.ex; go(mixRefs(n), n === 80 ? 180 : Math.round(n * 2.25), n === 80 ? 'Tam YDS denemesi' : n + ' soruluk karma', n === 80); });
   $('#tgo').onclick = () => { const i = $('#tsel').value; const r = TYPE[i] ? refsForType(i, 10) : pickQs(q => q.topic === i, 10); go(r, Math.round(r.length * 2.25), label(i)[0] + ' denemesi'); };
   app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => examReport(S.exams[+b.dataset.h]));
+}
+function startExam(refs, mins, title, extra) {
+  const run = () => { EX = S.exam = Object.assign({ title, refs, full: false, ans: {}, flag: {}, t: {}, i: 0, left: mins * 60, total: mins * 60, seed: String(Math.random()).slice(2, 9) }, extra); exLast = Date.now(); save(); examScreen(); };
+  if (S.exam) ask('Yarım kalan denemen silinecek. Yenisi başlasın mı?', 'Başlat').then(ok => ok && run()); else run();
+}
+// Hazır denemenin soruları YDS sırasıyla
+function fixedRefs(id) {
+  return Logic.YDS.flatMap(([t]) => t === 'cloze' || t === 'reading' ? Object.values(PASS).filter(p => p.exam === id && p.type === t).flatMap(p => p.questions.map(q => q.id))
+    : QALL.filter(q => q.exam === id && q.type === t && !q.pid).map(q => q.id));
+}
+function startFixed(id) {
+  const x = FIXED.find(f => f.id === id); if (!x) return;
+  if (S.exam && S.exam.ex === id) return examHome(); // yarım kalan aynı deneme: oradan devam edilir
+  const run = () => startExam(fixedRefs(id), 180, x.title, { full: true, ex: id });
+  if (S.doneEx[id]) ask('Bu denemeyi daha önce çözdün. Sonuç, soruları hatırladığın için yüksek çıkabilir. Yeniden çözülsün mü?', 'Yeniden çöz').then(ok => ok && run());
+  else ask(`<b>${esc(x.title)}</b><br>80 soru, 180 dakika. Çıkarsan süre durur, sonra devam edebilirsin.`, 'Başlat').then(ok => ok && run());
 }
 // Güncellemede kalkan sorular varsa cevapları kaydırmadan temizle; soru kalmadıysa false
 function cleanExam(e) {
@@ -87,7 +103,8 @@ function examEnd() {
   // Boş soru puanda yanlış sayılır; ama hiç açılmamış soru "hata" diye tekrara girmez
   const seen = r => r.pick !== null || r.ms > 0;
   rows.filter(seen).forEach(r => recordQ(r.ref, r.ok, r.ms));
-  const rep = { title: e.title, day: today(), n: rows.length, ok: rows.filter(r => r.ok).length, secs: Math.round(e.total - e.left), full: e.full && rows.length === 80, seed: e.seed, rows };
+  const rep = { title: e.title, day: today(), n: rows.length, ok: rows.filter(r => r.ok).length, secs: Math.round(e.total - e.left), full: e.full && rows.length === 80, seed: e.seed, rows, ex: e.ex, kind: e.kind, again: !!(e.ex && S.doneEx[e.ex]) };
+  if (e.ex) S.doneEx[e.ex] = S.doneEx[e.ex] || today();
   // yeni çalışma planı: en çok hata yapılan konular bir hafta öne çıkar
   const miss = {}; rows.filter(r => !r.ok && seen(r)).forEach(r => { const q = getQ(r.ref); miss[q.topic] = (miss[q.topic] || 0) + 1; if (q.topic !== q.type) miss[q.type] = (miss[q.type] || 0) + 1; });
   rep.focus = Object.keys(miss).sort((a, b) => miss[b] - miss[a]).slice(0, 4);
@@ -103,12 +120,13 @@ function examReport(r, fresh) {
   const wr = (r.rows || []).map((x, i) => [x, i]).filter(([x]) => !x.ok);
   render(`<div class="gamehead"><button class="close" id="back" aria-label="Geri">‹</button><h2 class="grow">Deneme sonucu</h2></div>
     <div class="card center"><div class="score">${r.ok}<small> / ${r.n} doğru</small></div>
-    ${r.full ? `<p><b>${score.toLocaleString('tr')} puan</b> (${r.ok} × 1,25)</p><p>${diff > 0 ? `85 için ${diff} doğru daha gerekiyor.` : r.ok < 70 ? '85 sınırını geçtin. Pay bırakmak için 70–72 doğruyu hedefle.' : 'Hedef bölgesindesin.'}</p><p class="small mute">Bu, özgün sorularla yapılmış bir denemenin sonucu. Gerçek sınav puanın farklı olabilir.</p>`
-      : `<p>%${Math.round(r.ok / r.n * 100)} doğruluk</p><p class="small mute">Kısa deneme YDS puanına çevrilmez; soru sayısı güvenilir bir tahmin için az.</p>`}
+    ${r.full ? `<p><b>${score.toLocaleString('tr')} puan</b> (${r.ok} × 1,25)</p><p>${diff > 0 ? `85 için ${diff} doğru daha gerekiyor.` : r.ok < 70 ? '85 sınırını geçtin. Pay bırakmak için 70–72 doğruyu hedefle.' : 'Hedef bölgesindesin.'}</p><p class="small mute">Bu, özgün sorularla yapılmış bir denemenin sonucu. Gerçek sınav puanın farklı olabilir.${r.again ? ' Bu denemeyi ikinci kez çözdün, sonuç olduğundan yüksek görünebilir.' : ''}</p>`
+      : r.kind === 'level' ? `${levelHTML(r)}<button class="big" id="toplan">Takvimimi çıkar</button>` : `<p>%${Math.round(r.ok / r.n * 100)} doğruluk</p><p class="small mute">Kısa deneme YDS puanına çevrilmez; soru sayısı güvenilir bir tahmin için az.</p>`}
     <p class="small mute">Süre ${mmss(r.secs)} · soru başı ${Math.round(r.secs / r.n)} sn</p></div>
     ${Object.keys(by).length ? `<div class="card"><h3>Bölümlere göre</h3>${Object.keys(by).map(t => bar(label(t)[0], by[t].ok / by[t].n, `${by[t].ok}/${by[t].n} · ${Math.round(by[t].ms / by[t].n / 1000)} sn`)).join('')}</div>` : ''}
     ${r.focus && r.focus.length ? `<div class="card"><h3>Yeni çalışma planı</h3><p>Günlük antrenman bir hafta boyunca bu alanlara ağırlık verir:</p>${r.focus.map((t, i) => `<button class="item" data-lesson="${t}"><span class="em">${label(t)[1]}</span><span class="grow"><b>${i + 1}. ${label(t)[0]}</b><small>Anlatım + sorular</small></span><span class="mute">›</span></button>`).join('')}</div>` : ''}
     ${wr.length ? `<h3>Hata analizi (${wr.length})</h3>${wr.map(([x, i]) => `<details class="card err" data-e="${i}"><summary><b>${i + 1}.</b> ${label(getQ(x.ref) ? getQ(x.ref).type : '')[0]} · ${x.pick === null ? 'boş' : 'yanlış'}</summary><div></div></details>`).join('')}` : r.rows ? '<p class="center">Hiç yanlışın yok 🎉</p>' : '<p class="small mute">Bu eski denemenin soru ayrıntıları artık saklanmıyor.</p>'}`);
+  if ($('#toplan')) $('#toplan').onclick = planScreen;
   $('#back').onclick = examHome; app.querySelectorAll('[data-lesson]').forEach(b => { if (LESSONS[b.dataset.lesson]) b.onclick = () => lessonScreen(b.dataset.lesson); });
   app.querySelectorAll('details.err').forEach(d => d.ontoggle = () => {
     const box = d.querySelector('div'); if (!d.open || box.innerHTML) return;

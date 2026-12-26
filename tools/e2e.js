@@ -29,7 +29,7 @@ const results = []; const ok = m => { results.push(m); console.log('✓', m); };
   let s = await S(() => JSON.parse(localStorage.yds_avi_v1));
   assert.deepStrictEqual(s.words, old.words); for (const k of ['xp', 'streak', 'best', 'newPerDay', 'totalSessions', 'sound']) assert.equal(s[k], old[k]);
   assert.deepStrictEqual(JSON.parse(await S(() => localStorage.yds_avi_v1_yedek_v1)), old); ok('eski ilerleme aynen korundu, yedek alındı');
-  assert.equal(await S(() => WORDS.length), 575); assert.equal(await S(() => REJECTED.length), 0); ok('575 kelime, reddedilen soru yok');
+  assert.equal(await S(() => WORDS.length), 1545); assert.equal(await S(() => REJECTED.length), 0); ok('1545 kelime, reddedilen soru yok');
   await shot('01-ana');
 
   // 2) bütün ekranlar
@@ -133,7 +133,7 @@ const results = []; const ok = m => { results.push(m); console.log('✓', m); };
 
   // 7) kelime oyunları hâlâ çalışıyor
   await S(() => { S.resume = null; RUN = null; stopClock(); wordHome(); }); for (const m of ['sentence', 'match', 'speed', 'learn']) { await p.click(`[data-mode="${m}"]`); await p.click('#go'); assert(await p.$('.chip, .opt, .flip')); await p.click('#quit'); await p.click('.modal [data-a="1"]'); await S('wordHome()'); }
-  await p.click('#daily'); await S(() => { SES = null; wordList('all'); }); assert(await S(() => app.querySelectorAll('.wl').length) === 575); ok('eski oyunlar ve kelime listesi çalışıyor');
+  await p.click('#daily'); await S(() => { SES = null; wordList('all'); }); assert(await S(() => app.querySelectorAll('.wl').length) === 1545); ok('eski oyunlar ve kelime listesi çalışıyor');
   await S('progressHome()'); await shot('12-ilerleme');
 
   // 8) yedek al / geri yükle, bozuk kayıt

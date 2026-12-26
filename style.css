@@ -223,3 +223,5 @@ button:focus-visible,summary:focus-visible,.inp:focus-visible{outline:3px solid 
 .word{font-size:clamp(28px,10vw,40px);overflow-wrap:anywhere}
 .qmap{grid-template-columns:repeat(8,minmax(0,1fr))}.qmap button{padding:0;min-width:0;height:42px}
 @media(max-width:360px){.qmap{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.wk{display:flex;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);line-height:1.45}.wk>b{flex:0 0 58px}.wk:last-child{border:0}
+input[type=date].inp{min-height:52px;-webkit-appearance:none;appearance:none;color-scheme:dark}

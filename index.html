@@ -18,6 +18,14 @@
 <div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <canvas id="confetti"></canvas>
+<script>
+// Yeni sürüm arka planda bütün halinde iner; ana sayfadaysan (ya da açılış yarım kaldıysa) sayfa bir kez yenilenir
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const had = !!navigator.serviceWorker.controller; let done = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done && (!window.BOOTED || document.querySelector('#go'))) { done = true; location.reload(); } });
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
+}
+</script>
 <script src="words.js"></script>
 <script src="data/words-tr.js"></script>
 <script src="data/types0.js"></script>
@@ -28,11 +36,37 @@
 <script src="data/types2.js"></script>
 <script src="data/reading.js"></script>
 <script src="data/lab.js"></script>
+<script src="data/w2-a-b.js"></script>
+<script src="data/w2-c.js"></script>
+<script src="data/w2-d-e.js"></script>
+<script src="data/w2-f-i.js"></script>
+<script src="data/w2-j-o.js"></script>
+<script src="data/w2-p-q.js"></script>
+<script src="data/w2-s.js"></script>
+<script src="data/w2-r-z.js"></script>
+<script src="data/more-g1.js"></script>
+<script src="data/more-g2.js"></script>
+<script src="data/more-t.js"></script>
+<script src="data/pr1.js"></script>
+<script src="data/pr2.js"></script>
+<script src="data/pr3.js"></script>
+<script src="data/pr4.js"></script>
+<script src="data/ex01.js"></script>
+<script src="data/ex02.js"></script>
+<script src="data/ex03.js"></script>
+<script src="data/ex04.js"></script>
+<script src="data/ex05.js"></script>
+<script src="data/ex06.js"></script>
+<script src="data/ex07.js"></script>
+<script src="data/ex08.js"></script>
+<script src="data/ex09.js"></script>
+<script src="data/ex10.js"></script>
 <script src="logic.js"></script>
 <script src="app.js"></script>
 <script src="bank.js"></script>
 <script src="train.js"></script>
 <script src="exam.js"></script>
+<script src="plan.js"></script>
 <script src="lab.js"></script>
 <script src="main.js"></script>
 </body>

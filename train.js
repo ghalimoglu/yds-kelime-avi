@@ -35,8 +35,8 @@ function newWordIds(n) {
   return dailyPlan(n).fresh.map(w => w.id);
 }
 // Tekrar birikirse yeni kelime önce yarıya, sonra ikiye iner (ana sayfada da yazar)
-const BACKLOG = 40;
-const freshCount = () => { const n = dueWords().length; return Math.min(newLeft(), n > BACKLOG * 2 ? 2 : n > BACKLOG ? Math.ceil(S.newPerDay / 2) : S.newPerDay); };
+const backlog = () => Math.max(40, S.set.minutes * 2.3); // uzun çalışan daha çok tekrar eritir
+const freshCount = () => { const n = dueWords().length; return Math.min(newLeft(), n > backlog() * 2 ? 2 : n > backlog() ? Math.ceil(S.newPerDay / 2) : S.newPerDay); };
 function buildTraining(minutes = S.set.minutes) {
   const total = minutes * 60, used = new Set(), steps = [];
   // 1) Tekrar
@@ -114,7 +114,7 @@ function lessonScreen(id) {
   bindSay();
   $('#back').onclick = () => isType ? typeHome() : l.group === 'vocab' ? wordHome() : grammarHome();
   const go = k => {
-    S.lessons[id] = Object.assign({ pos: 0 }, S.lessons[id], { last: today(), done: true });
+    S.lessons[id] = Object.assign({ pos: 0 }, S.lessons[id], { last: today(), done: true, n: l.sections.length });
     startRun((isType ? refsForType(id, k) : pickQs(q => q.topic === id, k, new Set(), levelFor(id))).map(ref => ({ t: 'q', ref })), label(id)[0]);
   };
   $('#q5').onclick = () => go(5); $('#q10').onclick = () => go(10);

@@ -21,6 +21,13 @@ const WORDS = window.YDS_RAW.trim().split('\n').map((line, i) => {
     syn: (syn || '').split(',').map(s => s.trim()).filter(Boolean),
   };
 });
+// Ek kelimeler (data/w2-*.js): çeldiricileri ve cümle çevirisi hazır gelir
+((window.YDS_DATA || {}).words2 || []).forEach(line => {
+  const [en, tr, cat, lvl, ex, syn, tip, dis, exTr] = line.split('|').map(x => x.trim());
+  if (!exTr || WORDS.some(w => w.id === en)) return;
+  WORDS.push({ id: en, i: WORDS.length, en, tr, cat, lvl: +lvl, ex, tip, grp: '', syn: syn.split(',').map(s => s.trim()).filter(Boolean), dis: dis.split(',').map(s => s.trim()) });
+  (window.YDS_DATA.wordTr = window.YDS_DATA.wordTr || {})[en] = exTr;
+});
 const BY_ID = Object.fromEntries(WORDS.map(w => [w.id, w]));
 
 // ---------- Kayıt (localStorage) ----------
@@ -51,6 +58,8 @@ function defaults() {
     turn: 0,       // yeni kelime / konu sırası
     labTurn: 0,
     newDay: null,  // {d,n}: bugün tanışılan yeni kelime sayısı
+    goal: null,    // {date:'YYYY-AA-GG'} sınav tarihi
+    doneEx: {},    // çözülen hazır denemeler → gün
     set: {},
   };
 }
@@ -60,7 +69,7 @@ let noSave = false; // yedeklenemeyen bozuk kaydın üstüne yazma
 // Eski (v1) kayıt aynı anahtarda yaşamaya devam eder; geçişten önce ham hali yedeklenir.
 function normalize(s) {
   const d = defaults(), out = Object.assign({}, d, s);
-  for (const k of ['items', 'topics', 'types', 'log', 'reported', 'lessons', 'set', 'words'])
+  for (const k of ['items', 'topics', 'types', 'log', 'reported', 'lessons', 'set', 'words', 'doneEx'])
     if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   for (const k of ['saved', 'custom', 'exams']) if (!Array.isArray(out[k])) out[k] = [];
   // Hasarlı alanlar uygulamayı açılamaz hale getirmesin
@@ -68,11 +77,12 @@ function normalize(s) {
   for (const k of ['items', 'topics', 'types', 'log', 'lessons', 'words'])
     for (const i of Object.keys(out[k])) if (!obj(out[k][i])) delete out[k][i];
   out.saved = out.saved.filter(x => typeof x === 'string');
-  out.custom = out.custom.filter(c => obj(c) && typeof c.en === 'string' && c.en);
+  out.custom = out.custom.filter(c => obj(c) && typeof c.en === 'string' && c.en && !BY_ID[c.en]); // havuza sonradan giren kelime iki kez görünmesin
   out.exams = out.exams.filter(e => obj(e) && e.n > 0);
   const rs = out.resume, ex = out.exam;
   if (!obj(rs) || !Array.isArray(rs.steps) || !rs.steps.every(obj) || !Array.isArray(rs.res) || !Number.isInteger(rs.i)) out.resume = null;
   if (!obj(ex) || !Array.isArray(ex.refs) || !ex.refs.length || !ex.refs.every(x => typeof x === 'string') || !obj(ex.ans) || !obj(ex.flag) || !obj(ex.t) || !Number.isInteger(ex.i)) out.exam = null;
+  if (!obj(out.goal) || !/^\d{4}-\d\d-\d\d$/.test(out.goal.date)) out.goal = null;
   if (!obj(out.focus) || !Array.isArray(out.focus.topics)) out.focus = null;
   for (const k of ['xp', 'streak', 'best', 'newPerDay', 'totalSessions', 'turn', 'labTurn']) if (!Number.isFinite(out[k])) out[k] = d[k];
   out.set = Object.assign({}, SET0, out.set);
@@ -214,7 +224,9 @@ function related(a, b) {
   return first(a) === first(b);
 }
 function distractors(word, n = 3) {
-  const cands = WORDS.filter(w => w.cat === word.cat && w !== word && !related(word, w));
+  if (word.dis) { const d = word.dis.map(i => BY_ID[i]).filter(Boolean); if (d.length >= n) return shuffle(d).slice(0, n); }
+  // İlk havuzun çakışma listesi (CLASH) yalnız kendi kelimeleri için hazırlandı
+  const cands = WORDS.filter(w => !w.dis && w.cat === word.cat && w !== word && !related(word, w));
   // aynı seviyeyi tercih et, biraz da rastgelelik
   const scored = shuffle(cands).sort((x, y) => Math.abs(x.lvl - word.lvl) - Math.abs(y.lvl - word.lvl));
   return scored.slice(0, n);
@@ -612,6 +624,9 @@ function learnStep(list, i) {
 
 // ---------- 2) Eşleştirme ----------
 function matchStep(set) {
+  // Aynı Türkçe anlamı paylaşan iki kelime aynı turda çıkmasın
+  const mean = w => w.tr.toLocaleLowerCase('tr').split(/[,;]/).map(x => x.trim());
+  set = set.reduce((a, w) => a.some(x => mean(x).some(m => mean(w).includes(m))) ? a : [...a, w], []);
   if (set.length < 2) return nextStep();
   let left = set.length, mistakes = new Set(), selected = null;
   render(`

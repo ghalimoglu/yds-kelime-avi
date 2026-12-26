@@ -145,7 +145,7 @@ const Logic = (() => {
     [/\bbecause\b[^.!?]*,\s*so\b/i, '“because” ile “so” aynı cümlede kullanılmaz; biri yeter.'],
     [/\b(?:did not|didn't|does not|doesn't|do not|don't) (?!need|feed|succeed|proceed|exceed|speed|breed|shed|indeed|embed)(?:\w+ed|went|was|were|had|made|took|gave|saw)\b/i, 'do / does / did sonrasında fiil yalın gelir: “did not go”.'],
     [/(?:^|[.!?,;] )if (?:\w+ ){1,3}will\b/i, 'Koşul bildiren “if” cümleciğinde genelde “will” kullanılmaz: “If it rains, …”.'],
-    [/\b(?:each|every) (?:(?!year|month|week|day|time)\w+ )?(?:students|people|countries|children|problems|things|reasons)\b/i, '“each / every” + tekil isim gelir.'],
+    [/\b(?:each|every) (?:(?!year|month|week|day|time|two|three|four|five|six|ten|hundred|thousand|few)\w+ )?(?:students|people|countries|children|problems|things|reasons)\b/i, '“each / every” + tekil isim gelir.'],
     [/\bmany (?:information|advice|water|money|research|pollution|knowledge)\b(?! \w+s\b)/i, 'Sayılamayan isimle “much / a lot of” kullanılır.'],
     [/\bmuch (?:people|students|countries|problems|children|books|jobs)\b/i, 'Sayılabilen çoğul isimle “many” kullanılır.'],
     [/\baccording to me\b/i, '“According to me” doğal değildir: “In my opinion”.'],

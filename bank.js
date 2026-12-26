@@ -1,6 +1,7 @@
 'use strict';
 /* Soru bankası, konu tanımları, soru ekranı ve kaldığı yerden devam eden oturum motoru */
 const D = window.YDS_DATA || {};
+(D.more || []).forEach(m => { const l = (D.lessons || []).find(x => x.id === m.id); if (l) { l.sections = l.sections.concat(m.sections); l.tips = (l.tips || []).concat(m.tips || []); } });
 const LESSONS = Object.fromEntries((D.lessons || []).map(l => [l.id, l]));
 const PASS = Object.fromEntries((D.passages || []).map(p => [p.id, p]));
 const TOPIC = {
@@ -28,10 +29,12 @@ const QBY = {}; const REJECTED = [];
   const add = (q, pid) => { if (validQ(q) && !QBY[q.id]) QBY[q.id] = pid ? Object.assign({ pid }, q) : q; else REJECTED.push(q && q.id); };
   (D.lessons || []).forEach(l => (l.questions || []).forEach(q => add(q)));
   (D.questions || []).forEach(q => add(q));
-  (D.passages || []).forEach(p => p.questions.forEach(q => add(q, p.id)));
+  (D.passages || []).forEach(p => p.questions.forEach(q => add(p.exam ? Object.assign({ exam: p.exam }, q) : q, p.id)));
 })();
 const QALL = Object.values(QBY);
-const usable = q => !S.reported[q.id];
+// Hazır tam denemeler: soruları, deneme çözülene kadar başka hiçbir yerde çıkmaz
+const FIXED = D.exams || [];
+const usable = q => !S.reported[q.id] && (!q.exam || !!S.doneEx[q.exam]);
 const qStat = id => S.items[id];
 
 // ---------- Kelime havuzundan 5 seçenekli soru üretimi ----------
@@ -91,11 +94,11 @@ function siblingOf(id, exclude = new Set()) {
   return pickQs(same, 1, ex, q.level)[0] || (exclude.has(id) ? null : id);
 }
 function pickPassage(type, exclude = new Set()) {
-  const ps = Object.values(PASS).filter(p => p.type === type && !exclude.has(p.id));
+  const ps = Object.values(PASS).filter(p => p.type === type && !exclude.has(p.id) && pQs(p).length);
   const score = p => p.questions.reduce((a, q) => a + (qStat(q.id) ? 1 + (qStat(q.id).c || 0) * .2 : 0), 0) + Math.random() * .5;
   return ps.map(p => [score(p), p]).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || null;
 }
-const pQs = p => p.questions.filter(q => QBY[q.id] && usable(q)).map(q => q.id);
+const pQs = p => p.questions.filter(q => QBY[q.id] && usable(QBY[q.id])).map(q => q.id);
 
 // Belirli tipten n soru (paragraf soruları metniyle birlikte)
 function refsForType(type, n, used = new Set(), level) {
@@ -379,7 +382,7 @@ function stepLesson(st) {
     <div class="sticky"><button class="big" id="next">Anladım, örnek çözelim</button></div>`);
   bindRun(); bindSay();
   $('#next').onclick = () => {
-    S.lessons[st.id] = { pos: st.to >= l.sections.length ? 0 : st.to, last: today(), done: (S.lessons[st.id] && S.lessons[st.id].done) || st.to >= l.sections.length };
+    S.lessons[st.id] = { pos: st.to >= l.sections.length ? 0 : st.to, last: today(), done: (S.lessons[st.id] && S.lessons[st.id].done) || st.to >= l.sections.length, n: st.to >= l.sections.length ? l.sections.length : (S.lessons[st.id] || {}).n || 0 };
     RUN.xp += 5; logDay(true, Date.now() - shownAt, 'word'); S.log[today()].words--; advance();
   };
 }

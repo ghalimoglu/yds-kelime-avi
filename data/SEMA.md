@@ -87,3 +87,25 @@ writing:    { id, level, prompt_tr, prompt_en, minWords, useful: [/* faydalı ka
 - Tek doğru cevap: çeldiriciler makul görünür ama kesin olarak yanlıştır (dil bilgisi, anlam ya da mantık bakımından).
 - Seçenekler biçim olarak paralel olur (hepsi fiil kalıbı, hepsi bağlaç vb.).
 - Açıklamalar Türkçe, kısa ve öğretici olur.
+
+## Tam deneme dosyaları (data/ex01.js … ex10.js)
+```js
+D.exams = (D.exams || []).concat([{ id: "ex01", title: "Deneme 1" }]);
+```
+Denemenin tekil soruları `D.questions`, cloze/okuma grupları `D.passages` içine girer; **her soru ve her paragraf nesnesinde `exam: "ex01"`** bulunur (paragrafın içindeki sorulara gerekmez). Kimlikler `ex01-` ile başlar (`ex01-voc-1`, `ex01-rd-1`, `ex01-rd-1-1` …).
+Dağılım tam 80: vocab_q 6, grammar_q 10, cloze 2 paragraf × 5, sentence 10, en_tr 3, tr_en 3, reading 5 paragraf × 4, dialogue 5, restate 4, paragraph 4, irrelevant 5.
+
+## Ek kelime dosyaları (data/w2-*.js)
+```js
+D.words2 = (D.words2 || []).concat(String.raw`
+en|tr|kategori|seviye|örnek cümle (___ boşluk)|eş anlamlılar|ipucu|4 çeldirici|cümlenin Türkçesi
+`.trim().split('\n'));
+```
+- kategori: v, n, a, r (zarf), c (bağlaç), p (phrasal verb). seviye 1–3.
+- Örnek cümlede kelime **aynen** (çekimsiz) boşluğa oturur. "a/an" uygulamada otomatik gizlenir.
+- 4 çeldirici virgülle ayrılır; hepsi kelime havuzunda (words.js ya da aynı w2 dosyası) bulunan, **aynı kategoride**, cümleye dil bilgisi olarak uyan ama anlamca kesin yanlış kelimelerdir.
+
+## Ders derinleştirme (data/more-*.js)
+```js
+D.more = (D.more || []).concat([{ id: "tenses", sections: [ /* ders bölümleri */ ], tips: [ /* ek ipuçları */ ] }]);
+```
